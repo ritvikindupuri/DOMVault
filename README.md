@@ -95,9 +95,10 @@ Computer-use and Playwright browser agents read untrusted web pages directly int
 | Language & CLI | Python 3.10+ (`argparse`, `urllib.request`, `ipaddress`, `hashlib`) | Core gateway, policy engine, audit chain, OpenAI tool-calling loop, CLI |
 | Browser Isolation | Playwright + Headless Chromium / Google Chrome | Fresh per-task browser contexts, live DOM evaluation, HTTP route interception |
 | Live Sanitizer | In-page JavaScript (`getComputedStyle`, `getBoundingClientRect`, `TreeWalker`) | Deterministic CSS, WCAG 2.1 contrast, Unicode Tag, ARIA, comment, and clickjacking detection |
-| Web Console | Python `http.server.ThreadingHTTPServer` + Vanilla HTML/CSS/JS | Zero-dependency dark-mode dashboard on `127.0.0.1:8460` |
+| Web Console (server) | Python `http.server.ThreadingHTTPServer` | Serves the compiled dashboard bundle and JSON API on `127.0.0.1:8460` with no Node runtime needed |
+| Web Console (frontend) | React 19 + TypeScript + Tailwind CSS 4 + `lucide-react` (Vite, source in `frontend/`) | Sidebar console with Inspector, Action & Network Guard, Benchmarks and AI Agent views; custom SVG brand mark |
 | AI Agent | OpenAI Chat Completions API (`gpt-4o-mini` default) | Tool-using security analyst agent with OpenAI-compatible override and offline deterministic fallback |
-| Testing | `pytest` | 31 automated tests against real headless Chromium |
+| Testing | `pytest` | 32 automated tests against real headless Chromium and the dashboard API/bundle |
 
 ---
 
@@ -146,7 +147,7 @@ $env:OPENAI_API_KEY = "sk-your-key-here"
 
 ## Usage Guide
 
-**Demo Video:** [Watch the 83-second CLI + Live Web Console Demo (`docs/demo.mp4`)](docs/demo.mp4)
+**Demo Video:** [Watch the 91-second CLI + React Web Console Demo (`docs/demo.mp4`)](docs/demo.mp4)
 
 ### Inspect a page in isolated headless Chromium
 ```bash
@@ -185,6 +186,21 @@ python3 -m domvault agent --interactive
 python3 -m domvault ui --port 8460
 # Open http://127.0.0.1:8460
 ```
+
+The dashboard is a React + TypeScript + Tailwind CSS app. The production bundle is already built and committed in `domvault/ui_static/`, so running the console needs no Node.js. To change the UI, rebuild it from source (Node.js 20+):
+
+```bash
+cd frontend
+npm install
+npm run build      # vite build --outDir ../domvault/ui_static --emptyOutDir
+npm run dev        # optional: Vite dev server with /api proxied to 127.0.0.1:8460
+```
+
+Views (hash routes `#inspector`, `#guard`, `#benchmarks`, `#agent`):
+- **Inspector**: taint state, quarantined nodes, sanitization latency and audit head hash, with quarantined vectors (hidden payload + SHA-256) beside the clean sanitized agent view and its JSON receipt.
+- **Action & Network Guard**: one-click policy simulations (OAuth consent, checkout submit, cross-origin exfil, clickjacked button, SSRF to `169.254.169.254`, benign read) with the decision, matched rule, element metadata and the hash-chained audit trail.
+- **Benchmarks**: block rate, false positives, p50/p95 latency, per-scenario latency bars and a sortable, filterable results table.
+- **AI Agent**: suggested prompts, `openai-api · gpt-4o-mini` provider badge, tool-call cards with arguments and duration, and a Markdown security analysis.
 
 ---
 

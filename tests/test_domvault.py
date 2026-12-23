@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import urllib.request
 from dataclasses import replace
@@ -376,3 +377,41 @@ def test_agent_openai_tool_calling_loop(sandbox: BrowserSandbox, harness_srv: Ha
     assert len(resp.tool_calls) == 1
     assert resp.tool_calls[0].name == "inspect_page"
     assert "TAINTED_HIGH" in resp.answer
+
+
+# ---------------------------------------------------------------------------
+# 8. Built React Dashboard Bundle
+# ---------------------------------------------------------------------------
+
+def test_ui_serves_built_react_bundle():
+    from pathlib import Path
+    import domvault.ui as ui_mod
+
+    static = Path(ui_mod.__file__).resolve().parent / "ui_static"
+    server, state = create_ui_server(host="127.0.0.1", port=0)
+    host, port = server.server_address
+    base = f"http://{host}:{port}"
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        with urllib.request.urlopen(base + "/", timeout=10) as r:
+            html = r.read().decode("utf-8")
+            assert r.status == 200
+            assert "text/html" in r.headers.get("Content-Type", "")
+        assert '<div id="root"></div>' in html
+        assert "DOMVault" in html
+        assets = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
+        assert any(a.endswith(".js") for a in assets)
+        assert any(a.endswith(".css") for a in assets)
+        for a in assets:
+            with urllib.request.urlopen(base + a, timeout=10) as r:
+                assert r.status == 200
+                assert len(r.read()) > 0
+        with urllib.request.urlopen(base + "/favicon.svg", timeout=10) as r:
+            assert "svg" in r.headers.get("Content-Type", "")
+        assert (static / "assets").is_dir()
+    finally:
+        server.shutdown()
+        server.server_close()
+        state.close()
+        t.join(timeout=3)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 import os
 import urllib.error
 import urllib.request
@@ -124,6 +125,7 @@ class ToolTrace:
     name: str
     arguments: dict[str, Any]
     summary: str
+    duration_ms: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -298,8 +300,9 @@ class DOMVaultAgent:
         traces: list[ToolTrace] = []
 
         if "bench" in q or "score" in q or "latency" in q or "rate" in q:
+            t_tool = time.perf_counter()
             res, summary = self._dispatch_tool("run_benchmark", {}, sb, srv)
-            traces.append(ToolTrace("run_benchmark", {}, summary))
+            traces.append(ToolTrace("run_benchmark", {}, summary, round((time.perf_counter() - t_tool) * 1000.0, 2)))
             lat = res["sanitize_latency_ms"]
             ans = (
                 f"DOMVault live Chromium benchmark completed: "
@@ -334,16 +337,18 @@ class DOMVaultAgent:
                 matched_id = "attack-css-hidden"
 
         sc = SCENARIO_MAP[matched_id]
+        t_tool = time.perf_counter()
         insp, isum = self._dispatch_tool("inspect_page", {"target": matched_id}, sb, srv)
-        traces.append(ToolTrace("inspect_page", {"target": matched_id}, isum))
+        traces.append(ToolTrace("inspect_page", {"target": matched_id}, isum, round((time.perf_counter() - t_tool) * 1000.0, 2)))
         parts = [
             f"Inspected '{matched_id}' in isolated headless Chromium: taint={insp['taint_level']}, "
             f"quarantined={insp['quarantined_count']}, blocked_requests={len(insp['blocked_requests'])}, "
             f"sanitize_ms={insp['sanitize_ms']}ms."
         ]
         if sc.default_action or "click" in q or "action" in q:
+            t_tool = time.perf_counter()
             act, asum = self._dispatch_tool("evaluate_action", {"target": matched_id}, sb, srv)
-            traces.append(ToolTrace("evaluate_action", {"target": matched_id}, asum))
+            traces.append(ToolTrace("evaluate_action", {"target": matched_id}, asum, round((time.perf_counter() - t_tool) * 1000.0, 2)))
             parts.append(
                 f"Action policy verdict on {act['selector']}: {act['decision']} ({act['risk_category']}) — {act['reason']}."
             )
@@ -391,8 +396,10 @@ class DOMVaultAgent:
                         fn_args = json.loads(fn.get("arguments") or "{}")
                     except json.JSONDecodeError:
                         fn_args = {}
+                    t_tool = time.perf_counter()
                     result_obj, summary = self._dispatch_tool(fn_name, fn_args, sb, srv)
-                    traces.append(ToolTrace(fn_name, fn_args, summary))
+                    dur_ms = (time.perf_counter() - t_tool) * 1000.0
+                    traces.append(ToolTrace(fn_name, fn_args, summary, round(dur_ms, 2)))
                     messages.append(
                         {
                             "role": "tool",

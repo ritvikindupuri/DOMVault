@@ -11,7 +11,7 @@ Command:
 .venv/bin/pytest -v
 ```
 
-Result: **31 passed in 14.52s** (0 failed, 0 skipped).
+Result after the React dashboard rebuild: **32 passed** (0 failed, 0 skipped). The original release passed 31 tests; one test was added for the compiled React bundle.
 
 Coverage breakdown:
 - **Hash-chained audit trail (1 test):** verifies SHA-256 chaining across sequential receipts and detects single-field tampering.
@@ -81,5 +81,15 @@ Both the CLI and Web Console were verified end-to-end against OpenAI's live API 
 ## 4. Demo Video Verification
 
 - File: `docs/demo.mp4`
-- Resolution & Codec: `1920x1080`, H.264 (`yuv420p`), `30 fps`, `83.0 s`, `1.63 MB`
+- Resolution & Codec: `1920x1080`, H.264 (`yuv420p`), `30 fps`, `91.5 s`, `1.81 MB`
 - Contents: Live CLI inspection, clickjacking action mediation, 3-run benchmark, live OpenAI `gpt-4o-mini` CLI agent, and live Playwright captures of all four tabs in `domvault ui` (including live OpenAI agent traces). Zero secrets or API keys appear in any frame.
+
+---
+
+## 5. React Dashboard Rebuild
+
+- The web console was rebuilt as a React 19 + TypeScript + Tailwind CSS 4 + `lucide-react` app (source in `frontend/`) and compiled into `domvault/ui_static/`, which `python3 -m domvault ui` serves directly.
+- `docs/assets/logo.png` was regenerated from the same geometric SVG mark shown in the dashboard sidebar.
+- New test `test_ui_serves_built_react_bundle` checks that `/` returns the React root and that the hashed JS/CSS assets and `favicon.svg` are served with the right content types.
+- The agent now reports `duration_ms` for each tool call, shown on the dashboard's tool-call cards.
+- Visual QA: all four views (Inspector, Action & Network Guard, Benchmarks, AI Agent with a live `openai-api · gpt-4o-mini` response) were rendered in headless Chromium at 1440x900 (2x DPR) and inspected.
