@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, Bot, Play, ScanSearch, ShieldCheck } from "lucide-react";
+import { BarChart3, Bot, ScanSearch, ShieldCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { api } from "./api";
 import type { AuditState, BenchReport, Health, Inspection, Scenario } from "./types";
@@ -188,13 +188,13 @@ export default function App() {
                   className="mono h-8 w-[200px] rounded-md border border-line bg-elevated px-2.5 text-[12px] text-fg outline-none placeholder:text-faint hover:border-line-strong focus:border-accent/60"
                 />
                 <Button variant="primary" onClick={() => runInspect()} disabled={inspecting}>
-                  {inspecting ? <Spinner /> : <Play size={13} />} Run Inspection
+                  {inspecting && <Spinner />}Run Inspection
                 </Button>
               </>
             )}
             {view === "guard" && (
               <Button variant="primary" onClick={() => runPreset(GUARD_PRESETS.find((p) => p.key === activePreset) ?? GUARD_PRESETS[0])} disabled={guardLoading}>
-                {guardLoading ? <Spinner /> : <Play size={13} />} Evaluate Policy
+                {guardLoading && <Spinner />}Evaluate Policy
               </Button>
             )}
             {view === "benchmarks" && (
@@ -209,7 +209,7 @@ export default function App() {
                   </select>
                 </div>
                 <Button variant="primary" onClick={runBench} disabled={benchLoading}>
-                  {benchLoading ? <Spinner /> : <Play size={13} />} Run Benchmark
+                  {benchLoading && <Spinner />}Run Benchmark
                 </Button>
               </>
             )}
