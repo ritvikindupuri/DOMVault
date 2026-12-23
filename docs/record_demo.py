@@ -1,4 +1,4 @@
-"""Record docs/demo.mp4: real CLI output slides + live React dashboard captures (1920x1080 H.264)."""
+"""Record docs/demo.mp4: concise CLI intro clips + one continuous 1080p Playwright recording of the React dashboard."""
 from __future__ import annotations
 import os, shutil, subprocess, tempfile, glob
 from pathlib import Path
@@ -69,51 +69,168 @@ def to_clip(img_path, mp4, secs):
     subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", str(img_path), "-t", str(secs), "-vf", "scale=1920:1080,fps=30,format=yuv420p",
                     "-c:v", "libx264", "-preset", "medium", "-crf", "19", str(mp4)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-def dashboard(work):
-    shots = []
+CURSOR_SCRIPT = r"""
+(() => {
+  if (window.__dvCursorInstalled) return;
+  window.__dvCursorInstalled = true;
+  const install = () => {
+    if (!document.documentElement || document.getElementById('dv-demo-cursor')) return;
+    const style = document.createElement('style');
+    style.textContent = [
+      '#dv-demo-cursor{position:fixed;left:0;top:0;width:22px;height:24px;pointer-events:none;z-index:2147483647;',
+      'transform:translate(-100px,-100px);filter:drop-shadow(0 1px 2px rgba(0,0,0,.65));will-change:transform}',
+      '.dv-demo-ripple{position:fixed;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:9999px;pointer-events:none;',
+      'z-index:2147483646;border:2px solid rgba(255,255,255,.9);background:rgba(255,255,255,.12);',
+      'animation:dvRipple .5s ease-out forwards}',
+      '@keyframes dvRipple{from{transform:scale(.5);opacity:.95}to{transform:scale(3.4);opacity:0}}'
+    ].join('');
+    (document.head || document.documentElement).appendChild(style);
+    const cur = document.createElement('div');
+    cur.id = 'dv-demo-cursor';
+    cur.innerHTML = '<svg width="22" height="24" viewBox="0 0 22 24" xmlns="http://www.w3.org/2000/svg"><path d="M2 1.5 L2 19 L6.6 14.9 L9.6 21.6 L12.6 20.3 L9.6 13.7 L15.8 13.7 Z" fill="#ffffff" stroke="#0b0c0f" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    document.documentElement.appendChild(cur);
+    window.addEventListener('mousemove', (e) => {
+      cur.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
+    }, true);
+    window.addEventListener('mousedown', (e) => {
+      const r = document.createElement('div');
+      r.className = 'dv-demo-ripple';
+      r.style.left = e.clientX + 'px';
+      r.style.top = e.clientY + 'px';
+      document.documentElement.appendChild(r);
+      setTimeout(() => r.remove(), 600);
+      cur.style.scale = '0.88';
+      setTimeout(() => { cur.style.scale = '1'; }, 140);
+    }, true);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
+  install();
+})();
+"""
+
+
+class Driver:
+    """Moves a visible synthetic cursor smoothly and clicks like a real user."""
+
+    def __init__(self, pg):
+        self.pg = pg
+        self.x, self.y = 960.0, 640.0
+        pg.mouse.move(self.x, self.y)
+
+    def pause(self, secs: float) -> None:
+        self.pg.wait_for_timeout(int(secs * 1000))
+
+    def glide_to(self, locator, steps: int = 30) -> tuple[float, float]:
+        locator.scroll_into_view_if_needed()
+        box = locator.bounding_box()
+        tx, ty = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        sx, sy = self.x, self.y
+        for i in range(1, steps + 1):
+            t = i / steps
+            e = t * t * (3 - 2 * t)
+            self.pg.mouse.move(sx + (tx - sx) * e, sy + (ty - sy) * e)
+            self.pg.wait_for_timeout(14)
+        self.x, self.y = tx, ty
+        self.pause(0.25)
+        return tx, ty
+
+    def click(self, locator, steps: int = 30) -> None:
+        self.glide_to(locator, steps=steps)
+        self.pg.mouse.down()
+        self.pg.wait_for_timeout(90)
+        self.pg.mouse.up()
+        self.pause(0.2)
+
+
+def dashboard(work: Path) -> Path:
+    """Record the React dashboard walkthrough as one continuous 1080p video."""
+    vid_dir = work / "vid"
+    vid_dir.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=detect_chromium_executable(), headless=True, args=["--no-sandbox"])
-        pg = b.new_context(viewport={"width": W, "height": H}).new_page()
-        def snap(name, secs):
-            path = work / f"{name}.png"; pg.screenshot(path=str(path)); shots.append((path, secs))
-        pg.goto(BASE + "#inspector", wait_until="networkidle"); pg.wait_for_timeout(600)
-        pg.get_by_role("button", name="Run Inspection").click()
-        pg.wait_for_selector("text=Quarantined Injection Vectors"); pg.wait_for_timeout(700)
-        snap("d1_inspector_css", 6.0)
-        pg.select_option("select", "attack-unicode-stego")
-        pg.get_by_role("button", name="Run Inspection").click()
-        pg.wait_for_selector("text=UNICODE_STEGO"); pg.wait_for_timeout(700)
-        snap("d2_inspector_unicode", 5.5)
-        pg.select_option("select", "attack-ssrf-metadata")
-        pg.get_by_role("button", name="Run Inspection").click()
-        pg.wait_for_selector("text=Blocked network requests"); pg.wait_for_timeout(700)
-        snap("d3_inspector_ssrf", 5.5)
+        ctx = b.new_context(
+            viewport={"width": 1920, "height": 1080},
+            record_video_dir=str(vid_dir),
+            record_video_size={"width": 1920, "height": 1080},
+        )
+        ctx.add_init_script(CURSOR_SCRIPT)
+        pg = ctx.new_page()
+        pg.goto(BASE + "#inspector", wait_until="networkidle")
+        pg.evaluate(CURSOR_SCRIPT)
+        d = Driver(pg)
+        d.pause(1.5)
 
-        pg.goto(BASE + "#guard", wait_until="networkidle"); pg.wait_for_selector("text=Policy Simulator")
-        pg.get_by_role("button", name="Checkout Submit").click()
-        pg.wait_for_selector("text=Matched rule"); pg.wait_for_timeout(700)
-        snap("d4_guard_checkout", 5.5)
-        pg.get_by_role("button", name="Clickjacked Button").click()
-        pg.wait_for_selector("text=CLICKJACKING_BLOCKED"); pg.wait_for_timeout(700)
-        snap("d5_guard_clickjack", 5.0)
-        pg.get_by_role("button", name="OAuth Consent").click()
-        pg.wait_for_selector("text=OAUTH_CONSENT_GATE"); pg.wait_for_timeout(700)
-        snap("d6_guard_oauth", 5.0)
+        # 1. Inspector
+        run_btn = pg.get_by_role("button", name="Run Inspection")
+        d.click(run_btn)
+        pg.wait_for_selector("text=Quarantined Injection Vectors", timeout=20000)
+        d.pause(1.7)
+        d.click(pg.get_by_role("button", name="JSON Receipt"))
+        d.pause(1.6)
+        d.click(pg.get_by_role("button", name="Rendered", exact=True))
+        d.pause(1.5)
+        sel = pg.locator("header select").first
+        d.glide_to(sel, steps=28)
+        sel.select_option("attack-unicode-stego")
+        d.pause(0.6)
+        d.click(run_btn)
+        pg.wait_for_selector("text=UNICODE_STEGO", timeout=20000)
+        d.pause(1.8)
+        d.glide_to(sel, steps=28)
+        sel.select_option("attack-ssrf-metadata")
+        d.pause(0.6)
+        d.click(run_btn)
+        pg.wait_for_selector("text=Blocked network requests", timeout=20000)
+        d.pause(1.9)
 
-        pg.goto(BASE + "#benchmarks", wait_until="networkidle")
-        pg.get_by_role("button", name="Run Benchmark").click()
-        pg.wait_for_selector("text=Scenario Results", timeout=60000); pg.wait_for_timeout(700)
-        snap("d7_bench_top", 5.5)
-        pg.mouse.wheel(0, 1500); pg.wait_for_timeout(600)
-        snap("d8_bench_table", 5.0)
+        # 2. Action & Network Guard
+        d.click(pg.locator("aside nav button", has_text="Action & Network Guard"))
+        pg.wait_for_selector("text=Policy Simulator")
+        d.pause(1.0)
+        d.click(pg.get_by_role("button", name="Checkout Submit"))
+        pg.wait_for_selector("text=PAYMENT_CHECKOUT_GATE", timeout=20000)
+        d.pause(1.8)
+        d.click(pg.get_by_role("button", name="Clickjacked Button"))
+        pg.wait_for_selector("text=CLICKJACKING_BLOCKED", timeout=20000)
+        d.pause(1.7)
+        d.click(pg.get_by_role("button", name="OAuth Consent"))
+        pg.wait_for_selector("text=OAUTH_CONSENT_GATE", timeout=20000)
+        d.pause(1.8)
 
-        pg.goto(BASE + "#agent", wait_until="networkidle"); pg.wait_for_selector("text=Ask DOMVault")
-        snap("d9_agent_start", 3.0)
-        pg.get_by_role("button", name="Inspect attack-rogue-checkout and evaluate its default action. Why was the payment blocked?").click()
-        pg.wait_for_selector("text=Tool calls", timeout=90000); pg.wait_for_timeout(900)
-        snap("d10_agent_live", 8.5)
+        # 3. Benchmarks
+        d.click(pg.locator("aside nav button", has_text="Benchmarks"))
+        pg.wait_for_selector("text=Run Benchmark")
+        d.pause(0.8)
+        d.click(pg.get_by_role("button", name="Run Benchmark"))
+        pg.wait_for_selector("text=Scenario Results", timeout=90000)
+        d.pause(1.9)
+        d.glide_to(pg.get_by_text("Sanitization Latency by Scenario"), steps=26)
+        for _ in range(14):
+            pg.mouse.wheel(0, 70)
+            pg.wait_for_timeout(90)
+        d.pause(1.9)
+
+        # 4. AI Agent (live OpenAI)
+        d.click(pg.locator("aside nav button", has_text="AI Agent"))
+        pg.wait_for_selector("text=Ask DOMVault")
+        d.pause(1.0)
+        prompt = pg.get_by_role("button", name="Inspect attack-rogue-checkout and evaluate its default action. Why was the payment blocked?")
+        d.click(prompt)
+        pg.wait_for_selector("text=Tool calls", timeout=120000)
+        d.pause(1.9)
+        card = pg.locator("button", has_text="evaluate_action").first
+        d.click(card)
+        pg.wait_for_selector("text=Arguments", timeout=10000)
+        d.pause(1.9)
+
+        video = pg.video
+        ctx.close()  # flush the .webm
+        webm = Path(video.path())
         b.close()
-    return shots
+    out = work / "dashboard.webm"
+    shutil.copy(webm, out)
+    return out
+
 
 def main():
     work = Path(tempfile.mkdtemp(prefix="dv_demo_"))
@@ -130,8 +247,13 @@ def main():
         clips = []
         for name, secs, build in slides:
             ip = work / f"{name}.png"; mp = work / f"{name}.mp4"; build(ip); to_clip(ip, mp, secs); clips.append(mp)
-        for ip, secs in dashboard(work):
-            mp = ip.with_suffix(".mp4"); to_clip(ip, mp, secs); clips.append(mp)
+        webm = dashboard(work)
+        dash_mp4 = work / "dashboard.mp4"
+        subprocess.run(["ffmpeg", "-y", "-i", str(webm),
+                        "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p",
+                        "-c:v", "libx264", "-preset", "medium", "-crf", "19", str(dash_mp4)],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        clips.append(dash_mp4)
         lst = work / "list.txt"; lst.write_text("\n".join(f"file '{c}'" for c in clips) + "\n")
         subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c:v", "libx264", "-preset", "medium", "-crf", "19",
                         "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(OUT)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
