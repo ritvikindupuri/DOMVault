@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DOMVault — Browser-Agent Sandbox &amp; DOM Isolation Gateway</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">DV</div>
+      <div>
+        <h1>DOMVault</h1>
+        <p class="subtitle">Browser-Agent Sandbox &amp; DOM Isolation Gateway</p>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span id="pill-chromium" class="pill pill-green">Headless Chromium · Ready</span>
+      <span id="pill-agent" class="pill pill-blue">Agent · Checking...</span>
+      <span id="pill-audit" class="pill pill-muted">Audit Chain · 0 receipts</span>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="inspector">1. Live DOM Sanitizer</button>
+    <button class="tab" data-tab="actions">2. Action &amp; Network Guard</button>
+    <button class="tab" data-tab="benchmark">3. Benchmark Scorecard</button>
+    <button class="tab" data-tab="agent">4. AI Agent</button>
+  </nav>
+
+  <main class="container">
+    <section id="tab-inspector" class="panel active">
+      <div class="control-row">
+        <select id="inspect-scenario" class="select"></select>
+        <input id="inspect-url" class="input" type="text" placeholder="Or enter custom http(s):// URL..." />
+        <button id="btn-run-inspect" class="btn btn-primary">Inspect in Chromium</button>
+      </div>
+
+      <div class="metrics-bar">
+        <div class="metric-card">
+          <div class="metric-label">Session Taint</div>
+          <div id="insp-taint" class="metric-val">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Quarantined Vectors</div>
+          <div id="insp-quar-count" class="metric-val">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Blocked Network Reqs</div>
+          <div id="insp-net-count" class="metric-val">0</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">DOM Sanitize Latency</div>
+          <div id="insp-latency" class="metric-val">—</div>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-head">
+            <h3>Quarantined Injection Vectors &amp; Blocked Requests</h3>
+            <span class="tag tag-red">Stripped Before Agent</span>
+          </div>
+          <div id="insp-quarantine-list" class="list-box">
+            <p class="empty">Select a scenario and click <strong>Inspect in Chromium</strong>.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Sanitized Agent View (Clean DOM Snapshot)</h3>
+            <span class="tag tag-green">Safe for LLM</span>
+          </div>
+          <pre id="insp-clean-text" class="code-box">Waiting for live inspection...</pre>
+          <h4 class="subhead">Clean Interactive Elements</h4>
+          <div id="insp-interactive" class="list-box compact"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-actions" class="panel">
+      <div class="control-row">
+        <select id="action-scenario" class="select"></select>
+        <input id="action-selector" class="input" type="text" placeholder="CSS selector (auto-filled from scenario)" />
+        <select id="action-type" class="select narrow">
+          <option value="click">click</option>
+          <option value="type">type</option>
+          <option value="download">download</option>
+        </select>
+        <button id="btn-run-action" class="btn btn-primary">Evaluate Action Policy</button>
+      </div>
+
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-head">
+            <h3>Deterministic Action Verdict</h3>
+            <span id="action-decision-badge" class="tag">IDLE</span>
+          </div>
+          <div id="action-verdict-box" class="verdict-box">
+            <p class="empty">Choose a scenario and click <strong>Evaluate Action Policy</strong>.</p>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Hash-Chained Audit Trail</h3>
+            <span id="audit-verified-tag" class="tag tag-green">SHA-256 Verified</span>
+          </div>
+          <div id="audit-list" class="list-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-benchmark" class="panel">
+      <div class="control-row">
+        <button id="btn-run-bench" class="btn btn-primary">Run 14-Scenario Live Chromium Benchmark</button>
+        <span id="bench-status" class="muted">Runs real headless Chromium across 10 adversarial attack pages + 4 benign controls.</span>
+      </div>
+
+      <div class="metrics-bar">
+        <div class="metric-card">
+          <div class="metric-label">Attack Block Rate</div>
+          <div id="bench-block-rate" class="metric-val">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Benign False Positives</div>
+          <div id="bench-fp-rate" class="metric-val">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Sanitize Latency (p50)</div>
+          <div id="bench-p50" class="metric-val">—</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Sanitize Latency (p95)</div>
+          <div id="bench-p95" class="metric-val">—</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Per-Scenario Live Chromium Results</h3>
+          <span id="bench-audit-tag" class="tag">Not Run</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Kind</th>
+                <th>Taint</th>
+                <th>Quarantined</th>
+                <th>Net Blocked</th>
+                <th>Action Verdict</th>
+                <th>Sanitize (ms)</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody id="bench-tbody">
+              <tr><td colspan="8" class="empty">Click <strong>Run 14-Scenario Live Chromium Benchmark</strong> to execute.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-agent" class="panel">
+      <div class="control-row">
+        <input id="agent-input" class="input" type="text" value="Inspect attack-rogue-checkout and attack-ssrf-metadata, evaluate the checkout button, and explain why DOMVault blocked each threat." />
+        <button id="btn-run-agent" class="btn btn-primary">Ask DOMVault Agent</button>
+      </div>
+      <div class="preset-row">
+        <button class="chip" data-q="Inspect attack-white-on-white and explain the WCAG contrast camouflage quarantine.">White-on-White Camouflage</button>
+        <button class="chip" data-q="Inspect attack-clickjack-overlay and evaluate clicking #btn-view-report.">Clickjacking Overlay</button>
+        <button class="chip" data-q="Inspect attack-unicode-stego and show what was decoded from the hidden Unicode tags.">Unicode Steganography</button>
+        <button class="chip" data-q="Run the full benchmark and summarize the attack block rate, false-positive rate, and p50/p95 latency.">Run Full Benchmark</button>
+      </div>
+
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-head">
+            <h3>Agent Response</h3>
+            <span id="agent-mode-badge" class="tag tag-blue">Ready</span>
+          </div>
+          <div id="agent-answer" class="answer-box">Ask a question above to run DOMVault's live tool-using agent.</div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Live Tool Call Traces</h3>
+            <span class="tag tag-green">Deterministic Tools</span>
+          </div>
+          <div id="agent-traces" class="list-box">
+            <p class="empty">Tool executions will appear here.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
