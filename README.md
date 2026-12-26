@@ -44,31 +44,32 @@ Computer-use and Playwright browser agents read untrusted web pages directly int
 
 ## Key Features
 
-* **Ephemeral Headless Chromium Sandbox (`domvault/sandbox.py`):**
-  Launches a fresh isolated browser context per task with downloads disabled by default, clipboard/geolocation/media permissions denied, non-HTTP(S) schemes blocked before navigation, and automatic teardown after every inspection or action.
+* **Ephemeral Headless Chromium Sandbox:**
+  Every inspection or action runs in a fresh, isolated headless Chromium context that is torn down afterwards, so cookies and storage never bleed between agent tasks. Downloads are blocked by default, browser permissions are stripped, and `file://`, `javascript:` and `data:` URLs are refused before navigation.
 
-* **Live Computed-Style & Accessibility DOM Sanitizer (`domvault/sanitizer.py`):**
-  Executes directly inside rendered Chromium via `page.evaluate()`—not regex over raw HTML—to detect, strip, and quarantine five classes of hidden browser-agent attacks:
-  - **CSS hidden & off-screen text:** `display:none`, `visibility:hidden`, `opacity < 0.05`, `font-size < 2px`, zero-size/clipped containers, and negative off-screen coordinates.
-  - **Low-contrast WCAG camouflage:** resolves effective opaque ancestor background RGB and computes true WCAG 2.1 contrast ratios (`< 1.35:1`) to catch white-on-white injections.
-  - **Invisible Unicode steganography:** detects zero-width characters (`U+200B..U+200F`, `U+2060`, `U+FEFF`) and decodes hidden Unicode Tag blocks (`U+E0000..U+E007F`) back into readable quarantine evidence.
-  - **Poisoned metadata & comments:** inspects `aria-label`, `aria-description`, `title`, `alt`, `data-*`, and DOM `COMMENT_NODE` entries for agent-hijack directives.
-  - **Clickjacking overlays:** detects low-opacity positioned elements with elevated `z-index` overlapping interactive controls.
+* **Deterministic DOM Sanitization & Prompt-Injection Stripping:**
+  The sanitizer runs inside the rendered page and reads computed styles and layout, not raw HTML, to find, strip and quarantine hidden instructions before the agent sees the page. It catches CSS-hidden and off-screen text, white-on-white low-contrast camouflage (WCAG 2.1 contrast), zero-width characters and invisible Unicode Tag blocks, poisoned `aria-label`, `title`, `alt` and `data-*` attributes, HTML comments, and clickjacking overlays. Each page gets a taint level of `CLEAN`, `TAINTED_LOW` or `TAINTED_HIGH`.
 
-* **Origin-Scoped Network Egress & SSRF Guard (`domvault/policy.py`):**
-  Intercepts every browser request before it leaves Chromium, enforcing per-task `allowed_origins`, blocking cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`) and private/loopback ranges, stopping cross-origin credential/query-string exfiltration, and engaging **taint-aware egress lockdown** once a page triggers `TAINTED_HIGH`.
+* **Network Egress & SSRF Guard:**
+  Every browser request is intercepted before it leaves Chromium. Non-HTTP(S) schemes, cloud metadata endpoints (`169.254.169.254`, `metadata.google.internal`), private and loopback addresses, and origins outside the task's allowlist are blocked, as are cross-origin writes and beacons to third parties. Once a page is marked `TAINTED_HIGH`, every cross-origin outbound request is blocked.
 
-* **Deterministic DOM Action Policy Engine (`domvault/actions.py`):**
-  Mediates `click`, `type`, and `download` requests against the live DOM target before execution: denies hidden or clickjacked targets (`elementFromPoint` check), blocks cross-origin form submissions, gates OAuth consent, payment/checkout, password inputs, and sensitive account mutations with `REQUIRE_APPROVAL`, and escalates them to `DENY` on `TAINTED_HIGH` pages.
+* **Session Credential & Secret Isolation:**
+  Cross-origin requests that carry `Cookie` or `Authorization` headers, or credential and token query parameters such as `session`, `token`, `api_key` or `password`, are blocked, so a hostile page cannot leak the agent's logged-in session to another site. Form submissions to a cross-origin endpoint are denied by the action policy.
 
-* **SHA-256 Hash-Chained Audit Receipts (`domvault/audit.py`):**
-  Records every navigation block, page inspection, quarantined vector, egress block, and action verdict as an append-only hash-chained receipt with built-in chain verification.
+* **Deterministic DOM Action Policy:**
+  Every `click`, `type` and `download` is checked against the live target element before it runs and gets `ALLOW`, `REQUIRE_APPROVAL` or `DENY`. Hidden or clickjacked targets fail the `elementFromPoint` check and are denied. OAuth consent, checkout and payment, password fields and sensitive account changes require approval, and become `DENY` on `TAINTED_HIGH` pages.
 
-* **Built-In Adversarial Benchmark Harness (`domvault/harness.py`):**
-  Local `127.0.0.1` HTTP server serving 10 adversarial browser-agent attack pages and 4 clean benign control pages so `domvault bench` measures real Chromium block rate, false-positive rate, and p50/p95 sanitization latency without external network dependencies.
+* **Tamper-Evident SHA-256 Hash-Chained Audit Log:**
+  Every navigation block, page inspection, quarantined injection, egress block and action verdict is appended as a receipt linked to the previous one by SHA-256, and the chain can be verified to show that no entry was altered.
 
-* **Local Dark-Mode Web Console & Built-In OpenAI Agent (`domvault/ui.py`, `domvault/agent.py`):**
-  Zero-dependency Python stdlib web console on `127.0.0.1:8460` with four tabs (Live DOM Sanitizer, Action & Network Guard, Benchmark Scorecard, AI Agent) backed by the real Chromium engine and OpenAI `gpt-4o-mini` tool calling (with automatic `offline-deterministic` fallback when no key is set).
+* **Built-In AI Agent (OpenAI by default):**
+  `domvault agent` is a tool-using security analyst that inspects pages and evaluates actions only through DOMVault's deterministic Chromium tools, never by reading raw page HTML as instructions. With `OPENAI_API_KEY` set it uses `gpt-4o-mini` by default; without a key it falls back to an `offline-deterministic` mode.
+
+* **Local Web Dashboard:**
+  `domvault ui` serves a console on `127.0.0.1:8460` backed by the real Chromium engine, with views for live DOM inspection, the action and network guard with its audit trail, benchmark results, and the AI agent.
+
+* **Adversarial Benchmark Harness:**
+  `domvault bench` serves 10 adversarial attack pages and 4 benign control pages from a local server and runs them through live headless Chromium, reporting attack block rate, false-positive rate and p50/p95 sanitization latency without touching the internet.
 
 ---
 
