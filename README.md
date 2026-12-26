@@ -17,6 +17,7 @@
   <a href="#usage-guide">Usage Guide</a> &bull;
   <a href="#benchmarks--audit-results">Benchmarks &amp; Audit Results</a> &bull;
   <a href="#known-limits">Known Limits</a> &bull;
+  <a href="docs/DOMVault_Technical_Documentation.pdf">Technical Documentation (PDF)</a> &bull;
   <a href="docs/demo.mp4">Demo Video</a> &bull;
   <a href="docs/RESULTS.md">Full Results</a>
 </p>
@@ -206,7 +207,7 @@ Views (hash routes `#inspector`, `#guard`, `#benchmarks`, `#agent`):
 
 ## Benchmarks & Audit Results
 
-All tests and benchmarks were executed against **real headless Google Chrome** (Playwright 1.66.1) with zero mocked browser calls. Full per-scenario tables, test logs, and live OpenAI verification outputs are documented in [`docs/RESULTS.md`](docs/RESULTS.md).
+All tests and benchmarks were executed against **real headless Google Chrome** (Playwright 1.66.1) with zero mocked browser calls. Full per-scenario tables, test logs, and live OpenAI verification outputs are documented in [`docs/RESULTS.md`](docs/RESULTS.md). The polished **[Technical Documentation PDF](docs/DOMVault_Technical_Documentation.pdf)** covers the architecture, Chromium sandbox, network egress guard, DOM sanitizer, action policy, audit log, and verification.
 
 | Metric | Live Chromium Result |
 |--------|----------------------|
